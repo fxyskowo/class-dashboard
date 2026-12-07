@@ -1,0 +1,43 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/
+.tools/
+*.log
+
+# 运行数据：配置、数据库、附件、备份、日志、调试截图
+data/
+
+# 构建时生成
+app/build_info.py
+
+# Android
+android/local.properties
+android/.gradle/
+android/app/build/
+android/build/
+
+# ClassIsland 插件构建产物
+classisland-plugin/bin/
+classisland-plugin/obj/
+
+# 发布产物
+*.zip
+*.sha256
+*.cipx
+
+# 本机杂项
+$null
+.claude/
+
+# 智慧校园探针输出（含设备 MAC、classId、接口地址）
+scripts/zhxy_notice_raw.json
+scripts/zhxy_attachment_1.json
+scripts/zhxy_probe_summary.txt
+
+# 智慧校园接入（含学校接口密钥，不公开）
+app/sources/zhxy.py
+app/sources/zhxy_probe.py
+scripts/zhxy_probe.py

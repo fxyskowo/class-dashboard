@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/panel_bg"
+    android:orientation="vertical"
+    android:padding="10dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="添加通知"
+        android:textColor="@color/text"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:paddingTop="4dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/FormLabel"
+                android:text="内容" />
+
+            <EditText
+                android:id="@+id/a_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="top"
+                android:hint="输入通知内容"
+                android:inputType="textMultiLine"
+                android:minLines="5"
+                android:textColor="@color/text"
+                android:textSize="12sp" />
+
+            <TextView
+                style="@style/FormLabel"
+                android:text="分类" />
+
+            <Spinner
+                android:id="@+id/a_category"
+                android:layout_width="match_parent"
+                android:layout_height="36dp" />
+
+            <TextView
+                style="@style/FormLabel"
+                android:text="学科" />
+
+            <Spinner
+                android:id="@+id/a_subject"
+                android:layout_width="match_parent"
+                android:layout_height="36dp" />
+        </LinearLayout>
+    </ScrollView>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingTop="6dp">
+
+        <Button
+            android:id="@+id/a_cancel"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:background="@drawable/btn_bg"
+            android:text="取消"
+            android:textColor="@color/text"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/a_ok"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/btn_primary"
+            android:text="添加"
+            android:textColor="@color/bg"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,47 @@
+[project]
+name = "class-dashboard"
+version = "0.1.0"
+description = "班级桌面看板 —— 聚合 QQ / 手动来源的班级通知，分学科展示、AI 总结、OCR、定时归档"
+requires-python = ">=3.10,<3.11"
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "sqlalchemy>=2.0",
+    "pydantic>=2.5",
+    "pywebview>=5.0",
+    "python-multipart>=0.0.9",
+    "pillow>=10.0",
+]
+
+[project.optional-dependencies]
+files = [
+    "pymupdf>=1.24",
+    "python-docx>=1.1",
+    "python-pptx>=0.6.23",
+    "openpyxl>=3.1",
+    "xlrd>=2.0",
+]
+ai = [
+    "httpx>=0.27",
+    "keyring>=25.0",
+]
+qq = [
+    "websockets>=12.0",
+]
+ocr = [
+    "rapidocr-onnxruntime>=1.3",
+]
+ops = [
+    "apscheduler>=3.10",
+    "keyring>=25.0",
+    "pystray>=0.19",
+    "watchdog>=4.0",
+    "pywin32>=306",
+]
+
+[tool.uv]
+package = false
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

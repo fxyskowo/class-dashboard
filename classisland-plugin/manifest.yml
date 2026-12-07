@@ -1,0 +1,9 @@
+# ClassIsland 插件清单：把课表状态推给班级桌面看板。
+id: classisland.dashboardbridge
+name: 班级看板桥接
+description: 向看板推送课表状态供课堂专注；下课时拉取全部未确认通知，单行横向滚动显示；未读角标组件。
+entranceAssembly: "ClassIsland.DashboardBridge.dll"
+url: https://local
+version: 1.3.2.0
+apiVersion: 2.0.0.0
+author: 班级桌面看板

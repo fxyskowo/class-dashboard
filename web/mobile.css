@@ -1,0 +1,165 @@
+/* 手机 / 平板远程操作页：大按钮、单列、触控友好 */
+:root {
+  --bg: #121722;
+  --bg2: #0b0f16;
+  --card: #1e2635;
+  --card2: #232c3d;
+  --text: #f2f4f7;
+  --dim: #a9b4c4;
+  --accent: #4d8bff;
+  --red: #e5484d;
+  --green: #1fa873;
+  --border: rgba(255, 255, 255, 0.12);
+  --radius: 14px;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* 作者样式里的 display 会盖过 UA 的 [hidden]，这里强制生效 */
+[hidden] { display: none !important; }
+html, body { margin: 0; padding: 0; }
+body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(160deg, var(--bg) 0%, var(--bg2) 100%);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Microsoft YaHei", sans-serif;
+  font-size: 16px;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.topbar {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px;
+  background: rgba(18, 23, 34, 0.96);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(8px);
+}
+.brand { font-size: 18px; font-weight: 700; flex: 1; }
+.top-actions { display: flex; gap: 8px; }
+
+.statusbar {
+  padding: 6px 14px;
+  font-size: 13px; color: var(--dim);
+  min-height: 28px;
+}
+
+.list { flex: 1; padding: 6px 10px 100px; display: flex; flex-direction: column; gap: 12px; }
+
+/* ---------- 卡片 ---------- */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 6px solid var(--cat, #8a94a6);
+  border-radius: var(--radius);
+  padding: 14px;
+  transition: 0.15s;
+}
+.card.unread { background: rgba(229, 72, 77, 0.18); border-color: rgba(229, 72, 77, 0.55); }
+.card.pinned { background: rgba(229, 72, 77, 0.28); border-color: rgba(229, 72, 77, 0.75); }
+.card.cleared { opacity: 0.62; }
+.card.selected { outline: 3px solid var(--accent); outline-offset: -2px; }
+
+.card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.badge {
+  font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 7px;
+  background: var(--cat, #8a94a6); color: #fff; white-space: nowrap;
+}
+.badge.subj { background: rgba(255, 255, 255, 0.12); color: var(--text); }
+.badge.pin { background: rgba(240, 180, 41, 0.25); color: #ffd479; }
+.badge.merged { background: rgba(77, 139, 255, 0.25); color: #bcd4ff; }
+.card-time { font-size: 13px; color: var(--dim); margin-left: auto; white-space: nowrap; }
+
+.summary { font-size: 18px; line-height: 1.55; word-break: break-word; }
+.original {
+  margin-top: 8px; padding: 10px; border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+  font-size: 15px; line-height: 1.55; color: var(--dim);
+  white-space: pre-wrap; word-break: break-word;
+  max-height: 220px; overflow-y: auto;
+}
+.files { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.files a {
+  color: var(--accent); font-size: 15px; text-decoration: underline;
+  padding: 6px 0; word-break: break-all;
+}
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+/* ---------- 按钮 ---------- */
+.tbtn {
+  font: inherit; font-size: 16px;
+  min-height: 44px; padding: 10px 16px;
+  border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--card2); color: var(--text);
+  display: inline-flex; align-items: center; justify-content: center;
+  white-space: nowrap;
+}
+.tbtn:active { transform: scale(0.97); }
+.tbtn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.tbtn.good { background: rgba(31, 168, 115, 0.22); border-color: rgba(31, 168, 115, 0.7); color: #b8f5d9; }
+.tbtn.danger { background: rgba(229, 72, 77, 0.22); border-color: rgba(229, 72, 77, 0.7); color: #ffb4b6; }
+.tbtn.wide { flex: 1; }
+.tbtn.sm { min-height: 40px; padding: 8px 12px; font-size: 15px; }
+.tbtn:disabled { opacity: 0.55; }
+
+/* ---------- 底部 / 合并条 ---------- */
+.bottombar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  display: flex; gap: 8px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  background: rgba(18, 23, 34, 0.97);
+  border-top: 1px solid var(--border);
+}
+.merge-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 25;
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  background: rgba(30, 38, 53, 0.98);
+  border-top: 2px solid var(--accent);
+  font-size: 15px;
+}
+.merge-bar span { flex: 1; }
+
+/* ---------- 弹层 ---------- */
+.sheet-wrap {
+  position: fixed; inset: 0; z-index: 40;
+  display: flex; align-items: flex-end;
+  background: rgba(0, 0, 0, 0.55);
+  padding: 0;
+}
+.sheet {
+  width: 100%; max-height: 92vh; overflow-y: auto;
+  background: var(--bg);
+  border-radius: 18px 18px 0 0;
+  padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+}
+.sheet h2 { margin: 0 0 14px; font-size: 19px; }
+.sheet textarea, .sheet input, .sheet select {
+  width: 100%; font: inherit; font-size: 16px;
+  padding: 12px; border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--card); color: var(--text);
+}
+.sheet textarea { resize: vertical; }
+.field { display: block; margin-bottom: 12px; font-size: 14px; color: var(--dim); }
+.field > input, .field > select, .field > textarea { margin-top: 6px; color: var(--text); }
+.row { display: flex; gap: 10px; margin-top: 14px; }
+.row .tbtn { flex: 1; }
+.err { color: #ff9a9a; font-size: 14px; min-height: 20px; }
+.ai-result {
+  margin-top: 14px; padding: 12px; border-radius: 10px;
+  background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border);
+  font-size: 15px; line-height: 1.6; white-space: pre-wrap; word-break: break-word;
+  max-height: 40vh; overflow-y: auto;
+}
+.empty { text-align: center; color: var(--dim); padding: 60px 20px; font-size: 16px; }
+
+/* ---------- 平板 ---------- */
+@media (min-width: 720px) {
+  .list { max-width: 760px; width: 100%; margin: 0 auto; }
+  .bottombar, .merge-bar { max-width: 760px; margin: 0 auto; }
+  .sheet-wrap { align-items: center; justify-content: center; }
+  .sheet { max-width: 640px; border-radius: 18px; }
+}

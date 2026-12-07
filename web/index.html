@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>班级桌面看板</title>
+  <link rel="stylesheet" href="/static/styles.css?v=32" />
+</head>
+<body>
+  <!-- 桌面壁纸层 + 半透明主题遮罩：模拟窗口透明（壁纸由后端按窗口位置裁取） -->
+  <div id="wallpaper-layer" hidden></div>
+  <div id="wallpaper-shade" hidden></div>
+  <div id="app">
+    <!-- 顶部：细拖拽条（解锁后可拖动窗口） -->
+    <header class="drag-strip" id="drag-handle"></header>
+
+    <!-- 顶部固定卡片：占位防遮挡 + 课堂专注状态/暂时关闭；通知列表滚动时始终置顶 -->
+    <div class="top-reserve" id="top-reserve">
+      <span id="conn-alert" class="conn-alert" title="QQ 自动重连已停止" hidden>⚠</span>
+      <span id="focus-status" class="focus-status" hidden></span>
+      <button class="focus-off" id="btn-focus-off" type="button" hidden>本节课暂时关闭静音</button>
+      <button class="focus-off" id="btn-focus-manual" type="button" hidden>手动开启专注（静音）</button>
+      <div class="top-reserve-resize" id="top-reserve-resize" title="拖动调整高度"></div>
+    </div>
+
+    <!-- 通知列表 -->
+    <main class="board" id="board"></main>
+
+    <!-- 底部：手动添加（折叠） -->
+    <section class="compose" id="compose" hidden>
+      <div class="compose-body">
+        <textarea id="compose-text" rows="3" placeholder="粘贴通知/作业原文，自动识别分类与学科…"></textarea>
+        <div class="compose-row">
+          <button class="btn btn-primary" id="btn-add">添加</button>
+          <button class="btn btn-ghost" id="btn-add-file">＋ 添加文件</button>
+          <input type="file" id="file-input" hidden multiple />
+        </div>
+      </div>
+    </section>
+
+    <!-- 底部控制栏（设置 / 添加通知 / 已清除 / 全屏 同一行） -->
+    <footer class="control-bar">
+      <button class="ctrl-btn" id="btn-settings" title="设置">⚙️ 设置</button>
+      <button class="ctrl-btn" id="btn-ai" title="用自然语言让 AI 处理看板">🤖 AI 指令</button>
+      <button class="ctrl-btn" id="btn-toggle-compose" title="添加通知">＋ 添加通知</button>
+      <button class="ctrl-btn" id="btn-cleared" title="查看已清除">已清除</button>
+      <span class="ctrl-spacer"></span>
+      <button class="ctrl-btn" id="btn-search" title="搜索过往通知（含已清除）">🔍 搜索</button>
+      <button class="ctrl-btn" id="btn-fullscreen" title="全屏看板">⛶ 全屏</button>
+    </footer>
+
+    <!-- 全屏看板（中间画布 + 右侧可折叠列表） -->
+    <div id="board-canvas" hidden>
+      <span id="conn-alert-board" class="conn-alert conn-alert-board" title="QQ 自动重连已停止" hidden>⚠</span>
+      <div id="canvas">
+        <div id="canvas-inner"></div>
+        <button class="side-collapse-float" id="side-collapse" title="折叠/展开列表">›</button>
+      </div>
+      <aside id="board-side">
+        <div class="side-head">
+          <span class="side-title">通知</span>
+        </div>
+        <div id="side-list"></div>
+        <div class="side-foot">
+          <div class="side-foot-add">
+            <button class="bc-btn" id="bc-add-text">＋ 文本</button>
+            <button class="bc-btn" id="bc-add-link"><svg class="aicon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z"/></svg> 文件</button>
+            <button class="bc-btn" id="bc-add-image">＋ 图片</button>
+            <input type="file" id="bc-image-input" hidden accept="image/*" />
+            <input type="file" id="bc-file-input" hidden />
+          </div>
+          <div class="side-foot-ops">
+            <button class="side-op" id="bc-window" title="退出全屏（窗口化，留出任务栏）"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M22 3.41 16.71 8.7 20 12h-8V4l3.29 3.29L20.59 2 22 3.41zM3.41 22l5.29-5.29L12 20v-8H4l3.29 3.29L2 20.59 3.41 22z"/></svg></button>
+            <button class="side-op side-op-close" id="bc-exit" title="退出看板">✕</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- 设置弹窗 -->
+  <div class="modal-backdrop" id="settings-modal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <span class="modal-head-title">设置
+          <span class="conn-status warn" id="conn-status" title="QQ 连接状态">● 未连接</span>
+        </span>
+        <button class="win-btn" id="settings-close">✕</button>
+      </div>
+      <div class="settings-tabs" id="settings-tabs">
+        <button class="settings-tab active" type="button" data-tab="0">常规</button>
+        <button class="settings-tab" type="button" data-tab="1">QQ 接入</button>
+        <button class="settings-tab" type="button" data-tab="2">AI 与通知</button>
+        <button class="settings-tab" type="button" data-tab="3">外部接入</button>
+        <button class="settings-tab" type="button" data-tab="4">外观</button>
+        <button class="settings-tab" type="button" data-tab="5">关于</button>
+      </div>
+      <div class="modal-body">
+        <div class="settings-group settings-panel" data-tab-panel="0">
+          <div class="settings-group-title">常规</div>
+          <div class="settings-section">
+            <div class="field-label">看板布局</div>
+            <select id="set-layout">
+              <option value="right_half">右半屏</option>
+              <option value="right_quarter">右1/4屏</option>
+            </select>
+          </div>
+
+          <div class="settings-section">
+            <div class="field-label">开机自启动</div>
+            <p class="identity-hint">程序随 Windows 登录自动启动。</p>
+            <button class="btn btn-ghost btn-sm" id="btn-autostart" type="button">关闭开机自启动</button>
+          </div>
+
+          <div class="settings-section">
+            <div class="field-label">远程访问验证</div>
+            <p class="identity-hint">开启后，局域网设备（含本页）访问需先登录；账号密码明文保存于 data/config.json。默认关闭，本机自用无需登录。</p>
+            <div class="form-row">
+              <div class="form-field">
+                <label>用户名</label>
+                <input id="set-auth-user" autocomplete="off" />
+              </div>
+              <div class="form-field">
+                <label>密码</label>
+                <input id="set-auth-pass" autocomplete="off" />
+              </div>
+            </div>
+            <label class="ident-head" style="height:42px;"><input type="checkbox" id="set-auth-enabled" /> 启用验证</label>
+          </div>
+        </div>
+
+        <div class="settings-group settings-panel" data-tab-panel="1" hidden>
+          <div class="settings-group-title">QQ 接入</div>
+        <div class="settings-section">
+          <div class="field-label">QQ 连接 · 自动重连</div>
+          <p class="identity-hint">断线后默认自动重连；连续 3 次重连仍失败会停止重连，并在看板顶部显示 ⚠ 图标。关闭后断线即停止重连，需手动恢复。</p>
+          <label class="ident-head" style="height:42px;"><input type="checkbox" id="set-qq-auto-reconnect" /> 断线后自动重连</label>
+          <div class="form-field" style="margin-top:10px;">
+            <label>OneBot access_token（可选，留空则不修改）</label>
+            <input type="password" id="set-qq-token" placeholder="（未设置）" autocomplete="off" />
+            <div style="font-size:12px;color:var(--text-dim);margin-top:6px;">保存在 Windows 凭据管理器，不落明文。LLOneBot / NapCat 未启用 token 时留空。</div>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="field-label">QQ 群聊读取</div>
+          <p class="identity-hint">读取指定群的消息并上板：每个群等效于一个联系人，发送者处显示群名，概括中提及真实发言人。仅当消息 @ 了本账号时才自动回复/响铃。不填群号则不读取任何群。</p>
+          <div class="form-field">
+            <label>群号（逗号或换行分隔）</label>
+            <textarea id="set-qq-groups" rows="2" placeholder="123456789, 987654321"></textarea>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap;">
+            <button class="btn btn-ghost btn-sm" id="btn-qq-group-list" type="button">获取群列表</button>
+            <span id="qq-group-list-result" class="identity-hint"></span>
+          </div>
+          <div id="qq-group-known" style="margin-top:8px;display:flex;flex-direction:column;gap:4px;max-height:170px;overflow:auto;"></div>
+        </div>
+
+        <div class="settings-section">
+          <div class="field-label">文件转发到 QQ 群</div>
+          <p class="identity-hint">收到的文档自动转发到指定群（替换原网盘转存）；图片不转发，失败自动重试 3 次。</p>
+          <label class="ident-head" style="height:42px;"><input type="checkbox" id="set-qqforward-enabled" /> 启用文件转发</label>
+          <div class="form-row">
+            <div class="form-field">
+              <label>来源 QQ 号（留空=全部来源）</label>
+              <input id="set-qqforward-senders" placeholder="123456789, 987654321" autocomplete="off" />
+            </div>
+            <div class="form-field">
+              <label>目标群号（建议单独中转群）</label>
+              <input id="set-qqforward-target" inputmode="numeric" placeholder="群号" autocomplete="off" />
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="field-label">官方 QQ 机器人（备选）</div>
+          <p class="identity-hint">OneBot 失效时，用 QQ 开放平台机器人接收群 @ 消息与私聊文字（能力有限：收不到群内他人消息、不能发文件）。</p>
+          <label class="ident-head" style="height:42px;"><input type="checkbox" id="set-qqbot-enabled" /> 启用官方机器人</label>
+          <div class="form-row">
+            <div class="form-field">
+              <label>AppID</label>
+              <input id="set-qqbot-appid" autocomplete="off" />
+            </div>
+            <div class="form-field">
+              <label>Secret</label>
+              <input type="password" id="set-qqbot-secret" placeholder="（留空则不修改）" autocomplete="off" />
+            </div>
+          </div>
+          <label class="ident-head" style="height:42px;"><input type="checkbox" id="set-qqbot-fallback" /> 仅 OneBot 未连接时接收（推荐）</label>
+        </div>
+
+        <div class="settings-section">
+          <div class="field-label">发送账号身份识别</div>
+          <p class="identity-hint">给发送账号指定身份后，其「仅文件 / 无文字」消息会自动归入对应学科；学科教师与班主任可同时勾选（复合身份）。</p>
+          <div id="identity-list" class="identity-list"></div>
+          <div class="identity-add">
+            <input id="ident-id" list="known-senders" placeholder="QQ 账号 ID（如 123456789）" autocomplete="off" />
+            <datalist id="known-senders"></datalist>
+            <input id="ident-name" placeholder="备注（如：王老师）" autocomplete="off" />
+            <select id="ident-subject"><option value="">无学科</option></select>
+            <label class="ident-head"><input type="checkbox" id="ident-head" /> 班主任</label>
+            <button class="btn btn-primary btn-sm" id="ident-add">＋ 添加</button>
+          </div>
+        </div>
+        </div>
+
+        <div class="settings-group settings-panel" data-tab-panel="2" hidden>
+          <div class="settings-group-title">AI 与通知</div>
+          <div class="settings-section">
+            <div class="field-label">DeepSeek API Key（AI 摘要/分类）</div>
+            <input type="password" id="set-deepseek" placeholder="（已设置，留空则不修改）" autocomplete="off" />
+            <div style="font-size:12px;color:var(--text-dim);margin-top:6px;">密钥保存在 Windows 凭据管理器，不落明文。</div>
+          </div>
+
+        <div class="settings-section">
+          <div class="field-label">文件保存路径</div>
+          <p class="identity-hint">QQ、智慧校园和手动添加的文件都保存到这个目录，默认当前用户桌面。留空恢复默认；支持绝对路径，也支持 %USERPROFILE%\Desktop 写法。</p>
+          <input id="set-file-root" placeholder="留空 = 桌面" autocomplete="off" />
+        </div>
+
+        <div class="settings-section">
+          <div class="field-label">每日清空通知</div>
+          <p class="identity-hint">每天在指定时间清空看板通知（智慧校园长期通知除外）。文件归档由外部归类工具负责，看板不移动文件。</p>
+          <div class="form-row">
+            <div class="form-field">
+              <label>清空时间</label>
+              <input id="set-archive-time" placeholder="22:00" autocomplete="off" />
+            </div>
+            <div class="form-field">
+              <label>每日自动</label>
+              <label class="ident-head" style="height:42px;"><input type="checkbox" id="set-archive-enabled" /> 启用</label>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" id="btn-classify" type="button">手动分类（按学科）</button>
+            <button class="btn btn-ghost btn-sm" id="btn-archive-run" type="button">立即清空通知（测试）</button>
+          </div>
+        </div>
+        </div>
+
+        <div class="settings-group settings-panel" data-tab-panel="3" hidden>
+          <div class="settings-group-title">外部接入</div>
+        <div class="settings-section">
+          <div class="field-label">智慧校园（智慧一中）</div>
+          <p class="identity-hint">按设备 MAC 地址 SSO 登录，拉取「教师端通知公告」，生成长期显示的通知（source=zhxy，不受每日清空影响）。MAC 取错会登录不上，填抓包得到的值。</p>
+          <div class="form-row">
+            <div class="form-field">
+              <label>接口基址</label>
+              <input id="set-zhxy-api" placeholder="https://zhxy.example.com:9853" autocomplete="off" />
+            </div>
+            <div class="form-field">
+              <label>轮询间隔（秒）</label>
+              <input id="set-zhxy-interval" type="number" min="5" placeholder="30" autocomplete="off" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-field">
+              <label>设备 MAC（留空则自动探测网卡）</label>
+              <input id="set-zhxy-mac" placeholder="AA-BB-CC-DD-EE-FF" autocomplete="off" />
+            </div>
+            <div class="form-field">
+              <label>启用</label>
+              <label class="ident-head" style="height:42px;"><input type="checkbox" id="set-zhxy-enabled" /> 启用</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="field-label">ClassIsland 推送入口</div>
+          <p class="identity-hint">接收 ClassIsland 插件推送的课表状态（上课/下课、当前课程），供课堂专注使用。关闭后不接收插件推送，专注会退回读档案兜底。</p>
+          <div class="form-row">
+            <div class="form-field">
+              <label>课表接入（接收插件推送）</label>
+              <label class="ident-head" style="height:42px;"><input type="checkbox" id="set-classisland-enabled" /> 启用</label>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap;">
+            <button class="btn btn-ghost btn-sm" id="btn-classisland-test" type="button">测试插件推送</button>
+            <span id="classisland-test-result" style="font-size:12px;color:var(--text-dim);"></span>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="field-label">上课/午休自动静音（QQ 请勿打扰）</div>
+          <p class="identity-hint">上课（含周测/自习/选修/社团/班会/早读等所有课程）与午休时把 QQ 切到「请勿打扰」静音；短课间与跑操恢复在线。看板展示内容不受影响，始终显示全部通知。静音期间收到消息会自动回复下方提示，对方回复触发词即在 ClassIsland 响铃提醒。需先开启上方「推送入口」。</p>
+          <div>
+            <div class="form-field">
+              <label>自动静音</label>
+              <label class="ident-head" style="height:42px;"><input type="checkbox" id="set-classisland-focus" /> 上课/午休时自动静音（QQ 切换请勿打扰）</label>
+            </div>
+            <div class="form-field">
+              <label>静音自动回复内容</label>
+              <textarea id="set-classisland-mute-reply" rows="2" placeholder="当前处于上课状态，qq已静音，如需立即提醒，请发送“立即通知”"></textarea>
+            </div>
+            <div class="form-field">
+              <label>立即通知触发文字</label>
+              <input type="text" id="set-classisland-mute-trigger" placeholder="立即通知" />
+            </div>
+            <div class="form-field">
+              <label>响铃后 QQ 回复文字</label>
+              <input type="text" id="set-classisland-ring-reply" placeholder="已响铃提醒" />
+            </div>
+            <div class="form-field">
+              <label>响铃音效文件（.wav，留空使用 QQ 消息提示音）</label>
+              <input type="text" id="set-classisland-ring-sound" placeholder="D:\铃声\ring.wav" />
+              <div class="ring-test-row">
+                <button class="btn btn-sm btn-ghost" id="btn-ring-test" type="button">测试响铃</button>
+                <span class="identity-hint" id="ring-test-result"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        </div>
+
+        <div class="settings-group settings-panel" data-tab-panel="4" hidden>
+          <div class="settings-group-title">外观</div>
+        <div class="settings-section">
+          <div class="field-label">外观 · 调色盘</div>
+          <p class="identity-hint">调整看板背景、卡片、文字、强调色与各类别/学科颜色，调整后即时预览，保存后持久生效。可先用预设一键切换配色。</p>
+          <div class="form-field" style="margin-bottom:10px;">
+            <label>桌面背景</label>
+            <label class="ident-head" style="height:42px;"><input type="checkbox" id="set-wallpaper-bg" /> 提取桌面壁纸作为半透明背景（关闭则用纯色主题背景）</label>
+          </div>
+          <div class="preset-row">
+            <button class="btn btn-sm btn-ghost" type="button" data-preset="dark">深色</button>
+            <button class="btn btn-sm btn-ghost" type="button" data-preset="light">浅色</button>
+            <button class="btn btn-sm btn-ghost" type="button" data-preset="contrast">高对比</button>
+          </div>
+          <div class="form-field" style="margin-top:10px;">
+            <label>字号缩放</label>
+            <select id="theme-font-scale">
+              <option value="0.9">小（90%）</option>
+              <option value="1">标准（100%）</option>
+              <option value="1.1">大（110%）</option>
+              <option value="1.2">特大（120%）</option>
+              <option value="1.3">最大（130%）</option>
+            </select>
+          </div>
+          <div class="color-grid">
+            <label class="color-field">背景上色<input type="color" id="theme-bg-top" /></label>
+            <label class="color-field">背景下色<input type="color" id="theme-bg-bottom" /></label>
+            <label class="color-field">卡片背景<input type="color" id="theme-card-bg" /></label>
+            <label class="color-field">看板字体<input type="color" id="theme-text" /></label>
+            <label class="color-field">次要文字<input type="color" id="theme-text-dim" /></label>
+            <label class="color-field">强调色<input type="color" id="theme-accent" /></label>
+            <label class="color-field">未读通知背景<input type="color" id="theme-unread-bg" /></label>
+            <label class="color-field">置顶提醒背景<input type="color" id="theme-pinned-bg" /></label>
+            <label class="color-field">喊人通知背景<input type="color" id="theme-summon-bg" /></label>
+            <label class="color-field">智慧校园背景<input type="color" id="theme-zhxy-bg" /></label>
+          </div>
+          <div class="field-label" style="margin-top:12px;">类别颜色</div>
+          <div id="theme-cat-list" class="color-grid"></div>
+          <div class="field-label" style="margin-top:12px;">学科颜色</div>
+          <div id="theme-subj-list" class="color-grid"></div>
+        </div>
+        </div>
+
+        <div class="settings-group settings-panel" data-tab-panel="5" hidden>
+          <div class="settings-group-title">关于</div>
+          <div class="about-card">
+            <div class="about-title">班级桌面看板</div>
+            <div class="about-row"><span>版本</span><b id="about-version">—</b></div>
+            <div class="about-row"><span>开发者</span><b>fxysk/于轼轩</b></div>
+            <div class="about-row"><span>开发工具</span><b>Claude Code/Deepseek</b></div>
+            <p class="about-note">使用中存在问题请反馈，不稳定处请谅解。</p>
+            <p class="about-note">仅供班级自用！</p>
+            <div class="about-update">
+              <button class="btn btn-ghost" type="button" id="btn-check-update">检查更新</button>
+              <div class="about-note" id="update-notes"></div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-quit" id="btn-quit">退出程序</button>
+        <span style="flex:1;"></span>
+        <button class="btn btn-ghost" id="settings-cancel">取消</button>
+        <button class="btn btn-primary" id="settings-save">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI 指令弹窗 -->
+  <div class="modal-backdrop modal" id="ai-modal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>AI 指令</span>
+        <button class="win-btn" id="ai-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <textarea id="ai-text" rows="4" placeholder="例如：把数学作业置顶；确认收到第三条；合并关于运动会的两条；把英语那条改成分类为课件笔记"></textarea>
+        <div id="ai-result" class="ai-result" hidden></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-primary" id="ai-run">执行</button>
+        <button class="btn btn-ghost" id="ai-new">新对话</button>
+        <button class="btn btn-ghost" id="ai-cancel">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 过往通知搜索弹窗 -->
+  <div class="modal-backdrop modal" id="search-modal" hidden>
+    <div class="modal-card modal-narrow">
+      <div class="modal-head">
+        <span>搜索过往通知</span>
+        <button class="win-btn" id="search-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="search" id="search-input" placeholder="输入关键词，回车或点搜索" autocomplete="off" />
+        <div class="search-status" id="search-status"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" id="search-clear">清除</button>
+        <button class="btn btn-primary" id="search-run">搜索</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 登录弹窗（仅在开启远程访问验证后出现） -->
+  <div class="modal-backdrop modal" id="login-modal" hidden>
+    <div class="modal-card modal-narrow">
+      <div class="modal-head"><span>需要登录</span></div>
+      <div class="modal-body">
+        <div class="field-label">用户名</div>
+        <input id="login-user" autocomplete="username" />
+        <div class="field-label">密码</div>
+        <input id="login-pass" type="password" autocomplete="current-password" />
+        <div id="login-error" style="color:#ff8080;font-size:13px;min-height:18px;"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-primary" id="login-submit">登录</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 原文 / 编辑 弹窗 -->
+  <div class="modal-backdrop modal" id="modal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <span id="modal-title">原文</span>
+        <button class="win-btn" id="modal-close">✕</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-foot" id="modal-foot"></div>
+    </div>
+  </div>
+
+  <!-- 通知阅读浮层（可拖拽 / 缩放） -->
+  <div id="detail-window" hidden>
+    <div class="dw-head" id="dw-head">
+      <span class="dw-title" id="dw-title">通知</span>
+      <span class="ctrl-spacer"></span>
+      <button class="win-btn dw-toggle" id="dw-toggle" title="切换摘要 / 原文">原文</button>
+      <button class="win-btn" id="dw-close" title="关闭">✕</button>
+    </div>
+    <div class="dw-body" id="dw-body"></div>
+    <div class="resize-handle" id="dw-resize" title="拖拽调整窗口大小"></div>
+  </div>
+
+  <script src="/static/app.js?v=35"></script>
+</body>
+</html>

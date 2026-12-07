@@ -1,0 +1,59 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Install dependencies
+        run: uv sync --extra files --extra ai --extra ocr --extra qq --extra ops
+
+      - name: Install PyInstaller
+        run: uv pip install pyinstaller
+
+      - name: Generate build info
+        env:
+          BUILD_VERSION: ${{ github.ref_name }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python scripts/gen_build_info.py
+
+      - name: Build exe
+        run: .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean 班级桌面看板.spec
+
+      - name: Checksum and fixed asset name
+        shell: pwsh
+        run: |
+          $src = "dist\班级桌面看板.exe"
+          if (!(Test-Path $src)) { throw "build output missing: $src" }
+          Copy-Item $src "dist\ClassDashboard-win-x64.exe"
+          $hash = (Get-FileHash "dist\ClassDashboard-win-x64.exe" -Algorithm SHA256).Hash.ToLower()
+          "$hash  ClassDashboard-win-x64.exe" | Set-Content -Encoding ascii "dist\ClassDashboard-win-x64.exe.sha256"
+          Get-Content "dist\ClassDashboard-win-x64.exe.sha256"
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/ClassDashboard-win-x64.exe
+            dist/ClassDashboard-win-x64.exe.sha256
+          generate_release_notes: true
+          fail_on_unmatched_files: true

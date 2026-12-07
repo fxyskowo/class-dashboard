@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#121722" />
+  <title>班级看板 · 远程</title>
+  <link rel="stylesheet" href="/static/mobile.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">班级看板</div>
+    <div class="top-actions">
+      <button class="tbtn" id="btn-cleared" type="button">已清除</button>
+      <button class="tbtn" id="btn-add" type="button">＋ 添加</button>
+      <button class="tbtn" id="btn-refresh" type="button" title="刷新">↻</button>
+    </div>
+  </header>
+
+  <div class="statusbar" id="statusbar">加载中…</div>
+
+  <main id="list" class="list"></main>
+
+  <!-- 合并操作条：勾选两条及以上时出现 -->
+  <div class="merge-bar" id="merge-bar" hidden>
+    <span id="merge-info">已选 0 条</span>
+    <button class="tbtn primary" id="merge-run" type="button">合并</button>
+    <button class="tbtn" id="merge-cancel" type="button">取消</button>
+  </div>
+
+  <!-- 添加通知 -->
+  <section class="sheet-wrap" id="add-sheet" hidden>
+    <div class="sheet">
+      <h2>添加通知</h2>
+      <textarea id="add-text" rows="5" placeholder="粘贴通知/作业原文，自动识别分类与学科…"></textarea>
+      <div class="row">
+        <button class="tbtn primary" id="add-save" type="button">添加</button>
+        <button class="tbtn" id="add-cancel" type="button">取消</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 编辑通知 -->
+  <section class="sheet-wrap" id="edit-sheet" hidden>
+    <div class="sheet">
+      <h2>编辑通知</h2>
+      <label class="field">摘要<textarea id="ed-summary" rows="3"></textarea></label>
+      <label class="field">原文<textarea id="ed-original" rows="5"></textarea></label>
+      <label class="field">分类<select id="ed-category"></select></label>
+      <label class="field">学科<select id="ed-subject"></select></label>
+      <div class="row">
+        <button class="tbtn primary" id="ed-save" type="button">保存</button>
+        <button class="tbtn" id="ed-cancel" type="button">取消</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- AI 指令 -->
+  <section class="sheet-wrap" id="ai-sheet" hidden>
+    <div class="sheet">
+      <h2>AI 指令</h2>
+      <textarea id="ai-text" rows="4" placeholder="例如：确认收到第三条 / 把数学作业置顶 / 合并关于运动会的两条"></textarea>
+      <div class="row">
+        <button class="tbtn primary" id="ai-run" type="button">执行</button>
+        <button class="tbtn" id="ai-new" type="button">新对话</button>
+        <button class="tbtn" id="ai-cancel" type="button">关闭</button>
+      </div>
+      <div class="ai-result" id="ai-result" hidden></div>
+    </div>
+  </section>
+
+  <!-- 登录（仅在桌面端开启远程验证后出现） -->
+  <section class="sheet-wrap" id="login-sheet" hidden>
+    <div class="sheet">
+      <h2>需要登录</h2>
+      <label class="field">用户名<input id="login-user" autocomplete="username" /></label>
+      <label class="field">密码<input id="login-pass" type="password" autocomplete="current-password" /></label>
+      <div class="err" id="login-error"></div>
+      <div class="row">
+        <button class="tbtn primary" id="login-submit" type="button">登录</button>
+      </div>
+    </div>
+  </section>
+
+  <footer class="bottombar">
+    <button class="tbtn wide" id="btn-ai" type="button">🤖 AI 指令</button>
+  </footer>
+
+  <script src="/static/mobile.js"></script>
+</body>
+</html>
