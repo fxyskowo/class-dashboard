@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import os
 import re
@@ -15,7 +16,9 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -64,7 +67,17 @@ def _get(url: str, timeout: float = 15.0, raw: bool = False):
             "Accept": "application/vnd.github+json" if not raw else "*/*",
         },
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.read()
+    except urllib.error.HTTPError as e:
+        if e.code != 403:
+            raise
+        # 代理出口 IP 可能被 GitHub 限流，直连重试一次
+    except urllib.error.URLError:
+        pass  # 代理不可用，直连重试
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(req, timeout=timeout) as resp:
         return resp.read()
 
 
@@ -88,12 +101,40 @@ def _pick_asset(release: dict) -> dict | None:
     return None
 
 
-def _sidecar_asset(release: dict, asset: dict) -> dict | None:
-    target = f"{asset.get('name')}.sha256"
-    for a in release.get("assets") or []:
-        if a.get("name") == target:
-            return a
-    return None
+def _strip_html(text: str) -> str:
+    text = html.unescape(text or "")
+    text = re.sub(r"<[^>]+>", "", text)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def _feed_release(repo: str) -> tuple[str, str, str, str]:
+    """Releases Atom 订阅：不受 API 限流影响，返回 tag、说明、时间、页面地址。"""
+    raw = _get(f"https://github.com/{repo}/releases.atom")
+    root = ET.fromstring(raw)
+    ns = {"a": "http://www.w3.org/2005/Atom"}
+    entry = root.find("a:entry", ns)
+    if entry is None:
+        raise ValueError("订阅中没有 Release")
+    tag = (entry.findtext("a:title", default="", namespaces=ns) or "").strip()
+    notes = _strip_html(entry.findtext("a:content", default="", namespaces=ns) or "")
+    published = (entry.findtext("a:updated", default="", namespaces=ns) or "").strip()
+    link = entry.find("a:link[@rel='alternate']", ns)
+    url = link.get("href", "") if link is not None else ""
+    return tag, notes, published, url
+
+
+def _asset_url(repo: str, tag: str, name: str) -> str:
+    return (
+        f"https://github.com/{repo}/releases/download/"
+        f"{urllib.parse.quote(tag, safe='')}/{name}"
+    )
+
+
+def _finish(result: dict[str, Any]) -> dict[str, Any]:
+    with _lock:
+        _cache["at"] = time.time()
+        _cache["data"] = result
+    return result
 
 
 def check(force: bool = False) -> dict[str, Any]:
@@ -103,6 +144,7 @@ def check(force: bool = False) -> dict[str, Any]:
         "configured": bool(repo),
         "current": CURRENT_VERSION,
         "latest": "",
+        "tag": "",
         "available": False,
         "notes": "",
         "published_at": "",
@@ -123,13 +165,10 @@ def check(force: bool = False) -> dict[str, Any]:
         raw = _get(_api_url(repo))
         release = json.loads(raw.decode("utf-8"))
     except urllib.error.HTTPError as e:
-        if e.code == 404:
-            result["error"] = "仓库或 Release 不存在，检查 update_repo。"
-        elif e.code == 403:
-            result["error"] = "GitHub API 限流，稍后再试。"
-        else:
+        if e.code not in (403, 404, 429):
             result["error"] = f"GitHub API 返回 {e.code}"
-        return result
+            return result
+        release = None
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         result["error"] = f"无法连接 GitHub：{e}"
         return result
@@ -137,12 +176,33 @@ def check(force: bool = False) -> dict[str, Any]:
         result["error"] = f"Release 数据无效：{e}"
         return result
 
+    if release is None:
+        # API 限流 / 不可用时退回 Atom 订阅
+        try:
+            tag, notes, published, url = _feed_release(repo)
+        except Exception as e:  # noqa: BLE001
+            result["error"] = f"GitHub API 限流，且订阅获取失败：{e}"
+            return result
+        latest = tag[1:] if tag[:1] in ("v", "V") else tag
+        result.update(
+            {
+                "latest": latest,
+                "tag": tag,
+                "available": bool(latest) and _parse_version(latest) > _parse_version(CURRENT_VERSION),
+                "notes": notes,
+                "published_at": published,
+                "html_url": url or f"https://github.com/{repo}/releases/tag/{tag}",
+            }
+        )
+        return _finish(result)
+
     tag = str(release.get("tag_name") or "").strip()
     latest = tag[1:] if tag[:1] in ("v", "V") else tag
     asset = _pick_asset(release)
     result.update(
         {
             "latest": latest,
+            "tag": tag,
             "available": bool(latest) and _parse_version(latest) > _parse_version(CURRENT_VERSION),
             "notes": str(release.get("body") or ""),
             "published_at": str(release.get("published_at") or ""),
@@ -154,16 +214,25 @@ def check(force: bool = False) -> dict[str, Any]:
         result["error"] = f"Release 中没有 {ASSET_NAME} 附件。"
         result["available"] = False
 
-    with _lock:
-        _cache["at"] = time.time()
-        _cache["data"] = result
-    return result
+    return _finish(result)
+
+
+def _open(url: str, timeout: float):
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        return urllib.request.urlopen(req, timeout=timeout)
+    except urllib.error.HTTPError as e:
+        if e.code != 403:
+            raise
+    except urllib.error.URLError:
+        pass
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    return opener.open(req, timeout=timeout)
 
 
 def _download(url: str, dest: Path) -> None:
     tmp = dest.with_suffix(dest.suffix + ".part")
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=60) as resp, open(tmp, "wb") as f:
+    with _open(url, 60) as resp, open(tmp, "wb") as f:
         while True:
             chunk = resp.read(1024 * 256)
             if not chunk:
@@ -218,24 +287,15 @@ def install() -> dict[str, Any]:
         return {"ok": False, "error": "已是最新版本。"}
 
     repo = _repo()
-    try:
-        release = json.loads(_get(_api_url(repo)).decode("utf-8"))
-    except Exception as e:  # noqa: BLE001
-        return {"ok": False, "error": f"获取 Release 失败：{e}"}
-    asset = _pick_asset(release)
-    if not asset:
-        return {"ok": False, "error": f"Release 中没有 {ASSET_NAME} 附件。"}
-    sidecar = _sidecar_asset(release, asset)
-    if not sidecar:
-        return {"ok": False, "error": f"缺少 {asset['name']}.sha256，拒绝安装。"}
+    tag = str(state.get("tag") or ("v" + str(state.get("latest") or ""))).strip()
+    asset_url = _asset_url(repo, tag, ASSET_NAME)
+    sidecar_url = f"{asset_url}.sha256"
 
     exe_dir = Path(sys.executable).resolve().parent
     target = exe_dir / f"{ASSET_NAME}.new"
     try:
-        _download(_mirror(str(asset["browser_download_url"])), target)
-        expected = _get(_mirror(str(sidecar["browser_download_url"])), raw=True).decode(
-            "utf-8", "ignore"
-        )
+        _download(_mirror(asset_url), target)
+        expected = _get(_mirror(sidecar_url), raw=True).decode("utf-8", "ignore")
         expected = (re.findall(r"[0-9a-fA-F]{64}", expected) or [""])[0].lower()
         actual = _sha256(target)
         if not expected or actual != expected:
